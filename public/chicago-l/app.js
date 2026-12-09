@@ -460,7 +460,10 @@ function drawRuler() {
   }
   c.globalAlpha = 1;
   // cursors
-  if (S.mode === 'compare' && S.prev !== null) { const x = Math.round(day2x(S.prev)) + 0.5; c.strokeStyle = '#51616b'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(x, 2); c.lineTo(x, RH - 16); c.stroke(); c.setLineDash([]); }
+  if (S.mode === 'compare' && S.prev !== null) {   // the other end of the span: a hollow marker, so the two ends can be told apart
+    const x = Math.round(day2x(S.prev)) + 0.5; c.strokeStyle = '#16232b'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, 8); c.lineTo(x, RH - 16); c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x - 6, 0.75); c.lineTo(x + 6, 0.75); c.lineTo(x, 8); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#16232b';
+  }
   const x = Math.round(day2x(S.day)) + 0.5;
   c.strokeStyle = '#16232b'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, RH - 16); c.stroke();
   c.beginPath(); c.moveTo(x - 6, 0); c.lineTo(x + 6, 0); c.lineTo(x, 8); c.closePath(); c.fill();
@@ -475,20 +478,19 @@ function goto(day, { keepPrev = false } = {}) {
   S.day = day; schedule();
 }
 let raf = 0; function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); }
-function stepBy(dir) {
-  let nd;
-  if (S.step === 'change') {
-    if (dir > 0) nd = changeDays.find(d => d > S.day); else nd = [...changeDays].reverse().find(d => d < S.day);
-    if (nd === undefined) return;
-  } else {
-    const n = parseInt(S.step), unit = S.step.slice(-1);
-    nd = addMonths(S.day, dir * n * (unit === 'y' ? 12 : 1));
-  }
-  goto(nd);
+// the date one step from `day` (undefined when there is nowhere further to go)
+function stepFrom(day, dir) {
+  if (S.step === 'change') return dir > 0 ? changeDays.find(d => d > day) : [...changeDays].reverse().find(d => d < day);
+  const n = parseInt(S.step), unit = S.step.slice(-1);
+  const nd = clamp(addMonths(day, dir * n * (unit === 'y' ? 12 : 1)));
+  return nd === day ? undefined : nd;
 }
+function stepBy(dir) { const nd = stepFrom(S.day, dir); if (nd !== undefined) goto(nd); }
+// Compare needs a span: without one, it starts as one step back from the date shown
+function defaultSpan() { if (S.prev === null || S.prev === S.day) S.prev = stepFrom(S.day, -1) ?? stepFrom(S.day, 1) ?? null; }
 function setMode(m) {
   S.mode = m; $('mode-browse').setAttribute('aria-pressed', m === 'browse'); $('mode-compare').setAttribute('aria-pressed', m === 'compare');
-  if (m === 'compare' && (S.prev === null || S.prev === S.day)) { S.prev = S.day; const d = S.day; stepBy(-1); S.prev = S.day; S.day = d; }
+  if (m === 'compare') defaultSpan();
   lastSig = ''; schedule();
 }
 let playTimer = 0;
@@ -504,9 +506,35 @@ function setPlay(on) {
 function bindUI() {
   let dragging = false;
   const fromEvent = e => x2day(e.clientX - ruler.getBoundingClientRect().left);
-  ruler.addEventListener('pointerdown', e => { dragging = true; ruler.setPointerCapture(e.pointerId); setPlay(false); if (S.mode === 'compare') S.prev = S.day; goto(fromEvent(e), { keepPrev: true }); });
-  ruler.addEventListener('pointermove', e => { if (dragging) goto(fromEvent(e), { keepPrev: true }); });
-  ruler.addEventListener('pointerup', () => { dragging = false; });
+  // Browse: the cursor follows the pointer. Compare: press where the span starts, hold, and let go where it ends.
+  // Pressing on either end of the span moves that end alone; a click without a drag moves the nearer end.
+  const GRAB = 8, CLICK = 4;
+  let drag = null;   // { end: 'day' | 'prev', x0, moved, was: [prev, day] | null }
+  const localX = e => e.clientX - ruler.getBoundingClientRect().left;
+  const put = (end, d) => { d = clamp(d); if (S[end] === d) return; S[end] = d; schedule(); };
+  ruler.addEventListener('pointerdown', e => {
+    ruler.setPointerCapture(e.pointerId); setPlay(false);
+    const x = localX(e);
+    if (S.mode !== 'compare') { drag = { end: 'day', x0: x, moved: true, was: null }; return put('day', x2day(x)); }
+    const dDay = Math.abs(x - day2x(S.day)), dPrev = S.prev === null ? Infinity : Math.abs(x - day2x(S.prev));
+    if (Math.min(dDay, dPrev) <= GRAB) { drag = { end: dDay <= dPrev ? 'day' : 'prev', x0: x, moved: true, was: null }; return; }
+    drag = { end: 'day', x0: x, moved: false, was: [S.prev, S.day] };
+  });
+  ruler.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const x = localX(e);
+    if (!drag.moved) { if (Math.abs(x - drag.x0) < CLICK) return; drag.moved = true; S.prev = clamp(x2day(drag.x0)); }
+    put(drag.end, x2day(x));
+  });
+  const release = e => {
+    if (!drag) return;
+    if (e.type === 'pointerup' && !drag.moved) {
+      const d = clamp(x2day(drag.x0)), [p, q] = drag.was;
+      put(p !== null && Math.abs(d - p) < Math.abs(d - q) ? 'prev' : 'day', d);
+    }
+    drag = null; writeHash();
+  };
+  ruler.addEventListener('pointerup', release); ruler.addEventListener('pointercancel', release);
   // scrolling over the timeline moves through time
   let wheelAcc = 0, wheelLock = 0;
   $('deck').addEventListener('wheel', e => {
@@ -572,6 +600,7 @@ async function boot() {
   const h = readHash();
   if (h.day !== undefined) S.day = clamp(h.day); if (h.prev !== undefined) S.prev = clamp(h.prev);
   if (h.mode) S.mode = h.mode; if (h.step && [...$('step-size').options].some(o => o.value === h.step)) S.step = h.step;
+  if (S.mode === 'compare') defaultSpan();
   $('step-size').value = S.step; $('mode-browse').setAttribute('aria-pressed', S.mode === 'browse'); $('mode-compare').setAttribute('aria-pressed', S.mode === 'compare');
   $('about-body').innerHTML = H.about || '';
   map = new maplibregl.Map({ container: 'map', style: baseStyle(), center: h.view ? [h.view[2], h.view[1]] : [-87.69, 41.885], zoom: h.view ? h.view[0] : 10.4, minZoom: 8.5, maxZoom: 19, maxBounds: [[-89.2, 41.0], [-86.4, 42.8]], attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
