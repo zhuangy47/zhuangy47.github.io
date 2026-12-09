@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chicago 'L' track map through time</title>
+<meta name="description" content="Every track of the Chicago 'L' on any date from 1892 to today. Scroll the timeline and watch the system grow, shrink and change.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" aria-label="Track map"></div>
+
+<header id="titleblock">
+  <h1>Chicago 'L' track map</h1>
+  <p id="era"></p>
+  <dl id="stats">
+    <div><dt>Track in service</dt><dd id="stat-track">–</dd></div>
+    <div><dt>Stations open</dt><dd id="stat-stations">–</dd></div>
+  </dl>
+  <ul id="legend" aria-label="Routes shown"></ul>
+  <div id="overlay">
+    <label for="overlay-src">Photo overlay</label>
+    <select id="overlay-src"><option value="">Off</option></select>
+    <input id="overlay-opacity" type="range" min="20" max="100" value="85" aria-label="Photo opacity" hidden>
+  </div>
+  <button id="about-open" class="textbtn">Sources and accuracy</button>
+</header>
+
+<aside id="ledger" hidden aria-live="polite">
+  <div id="ledger-head">
+    <h2 id="ledger-title"></h2>
+    <p id="ledger-sum"></p>
+  </div>
+  <ol id="ledger-list"></ol>
+</aside>
+
+<aside id="inspect" hidden>
+  <button id="inspect-close" class="iconbtn" aria-label="Close details">×</button>
+  <div id="inspect-body"></div>
+</aside>
+
+<footer id="deck">
+  <div id="deck-top">
+    <div id="date" title="Click to type a date">
+      <span id="date-day"></span><span id="date-month"></span><span id="date-year"></span>
+      <span id="date-dow"></span>
+    </div>
+    <input id="date-input" type="date" min="1892-01-01" hidden aria-label="Go to date">
+    <div id="controls">
+      <div class="seg" role="group" aria-label="Mode">
+        <button id="mode-browse" aria-pressed="true">Browse</button>
+        <button id="mode-compare" aria-pressed="false">Compare</button>
+      </div>
+      <div id="stepper">
+        <button id="step-back" class="iconbtn" aria-label="Step back">◀</button>
+        <select id="step-size" aria-label="Step size">
+          <option value="change">each change</option>
+          <option value="1m">1 month</option>
+          <option value="1y">1 year</option>
+          <option value="5y" selected>5 years</option>
+          <option value="10y">10 years</option>
+          <option value="25y">25 years</option>
+        </select>
+        <button id="step-fwd" class="iconbtn" aria-label="Step forward">▶</button>
+      </div>
+      <button id="play" class="textbtn" aria-pressed="false">Play</button>
+    </div>
+  </div>
+  <div id="ruler-wrap">
+    <canvas id="ruler" tabindex="0" role="slider" aria-label="Date" aria-valuemin="1892" aria-valuemax="2026"></canvas>
+  </div>
+</footer>
+
+<dialog id="about">
+  <button class="iconbtn" id="about-close" aria-label="Close">×</button>
+  <div id="about-body"></div>
+</dialog>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
